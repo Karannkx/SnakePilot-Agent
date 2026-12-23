@@ -1,0 +1,112 @@
+package com.karan.snakeagent
+import kotlin.math.*
+
+data class Pt(val x: Float, val y: Float)
+class Scene(val heading: Float, val danger: List<Pt>, val food: List<Pt>, val boost: Boolean)
+
+object Brain {
+  private var lastDanger = emptyList<Pt>()
+  private var lastFood = emptyList<Pt>()
+
+  private fun ch(c: Int, s: Int) = c shr s and 255
+  private fun dark(c: Int) = maxOf(ch(c, 16), ch(c, 8), ch(c, 0)) < 80
+  private fun diff(a: Int, b: Int) = maxOf(abs(ch(a, 16) - ch(b, 16)), abs(ch(a, 8) - ch(b, 8)), abs(ch(a, 0) - ch(b, 0)))
+  private fun median(p: List<Int>): Int {
+    fun m(s: Int) = p.map { ch(it, s) }.sorted()[p.size / 2]
+    return (m(16) shl 16) or (m(8) shl 8) or m(0)
+  }
+
+  /** Colour independent: true where a pixel stands out from the local background. */
+  fun objects(px: IntArray, w: Int, h: Int): BooleanArray {
+    val all = median((px.indices step 7).map { px[it] })
+    val t = 40; val cols = (w + t - 1) / t
+    val bg = IntArray(cols * ((h + t - 1) / t)) { n ->
+      val s = ArrayList<Int>()
+      for (y in n / cols * t until min(h, n / cols * t + t) step 3)
+        for (x in n % cols * t until min(w, n % cols * t + t) step 3) s.add(px[y * w + x])
+      val m = median(s); if (diff(m, all) > 35) all else m
+    }
+    return BooleanArray(w * h) { i ->
+      val x = i % w; val y = i / w
+      diff(px[i], bg[y / t * cols + x / t]) > 30 || (x < w - 1 && diff(px[i], px[i + 1]) > 35)
+    }
+  }
+
+  private fun flood(start: Int, w: Int, seen: BooleanArray, ok: (Int) -> Boolean): List<Int> {
+    val q = arrayListOf(start); seen[start] = true; var n = 0
+    while (n < q.size) {
+      val i = q[n++]; val x = i % w
+      for (j in intArrayOf(if (x > 0) i - 1 else -1, if (x < w - 1) i + 1 else -1, i - w, i + w))
+        if (j >= 0 && j < seen.size && !seen[j] && ok(j)) { seen[j] = true; q.add(j) }
+    }
+    return q
+  }
+
+  fun angleDiff(a: Float, b: Float) = abs(atan2(sin(a - b), cos(a - b)))
+
+  fun choose(danger: List<Pt>, food: List<Pt>, prev: Float?, margin: Float, look: Float): Float =
+    (0 until 36).map { (it * 2 * PI / 36).toFloat() }.minBy { a ->
+      val dx = cos(a); val dy = sin(a)
+      var risk = 0f; var gain = 0f
+      for (p in danger) {
+        val along = p.x * dx + p.y * dy
+        if (along <= 0 || along >= look) continue
+        val side = abs(p.x * dy - p.y * dx)
+        if (side < margin * 1.6f) { val near = 1 - along / look; risk += near * near * (if (side < margin) 1f else .2f) }
+      }
+      for (p in food) {
+        val along = p.x * dx + p.y * dy
+        if (along > 0 && abs(p.x * dy - p.y * dx) < margin) gain += 1 / (1 + along / look)
+      }
+      risk * 10 - min(gain, 5f) * .2f + (prev?.let { angleDiff(a, it) } ?: 0f) * .1f
+    }
+
+  /** null when the player cannot be found (menu, death, revive screen). */
+  fun analyze(px: IntArray, w: Int, h: Int, prev: Float?, marginScale: Float): Scene? {
+    val cx = w / 2; val cy = h / 2; val core = h / 12
+    val centre = ArrayList<Int>()
+    for (y in cy - core..cy + core) for (x in cx - core..cx + core) if (dark(px[y * w + x])) centre.add(y * w + x)
+    val pale = (px.indices step 5).count { ch(px[it], 8) > 140 && ch(px[it], 0) > 150 }
+    if (centre.size < 8 || pale < px.size / 5 * .4f) { lastDanger = emptyList(); lastFood = emptyList(); return null }
+    val own = BooleanArray(w * h); val visited = BooleanArray(w * h)
+    for (s in centre) if (!visited[s]) for (i in flood(s, w, visited) { dark(px[it]) })
+      for (dy in -4..4) for (dx in -4..4) { val j = i + dy * w + dx; if (j >= 0 && j < own.size) own[j] = true }
+    fun hud(i: Int): Boolean {
+      val x = i % w; val y = i / w
+      fun near(fx: Float, fy: Float) = hypot(x - w * fx, y - h * fy) < h * .18f
+      val score = y < h * .24f && abs(x - cx) < w * .12f
+      val label = abs(x - cx) < w * .1f && y > cy - h * .23f && y < cy - h * .05f
+      val goal = y > h * .04f && y < h * .1f && x > w * .08f && x < w * .3f
+      return goal || score || label || (x > w * .755f && y < h * .45f) || near(.128f, .72f) || near(.885f, .72f)
+    }
+    val obj = objects(px, w, h)
+    fun free(i: Int) = obj[i] && !own[i] && !hud(i)
+    val seen = BooleanArray(w * h); val danger = ArrayList<Pt>(); val food = ArrayList<Pt>()
+    fun pt(i: Int) = Pt((i % w - cx).toFloat(), (i / w - cy).toFloat())
+    for (s in px.indices) if (!seen[s] && free(s)) {
+      val blob = flood(s, w, seen, ::free)
+      val bw = blob.maxOf { it % w } - blob.minOf { it % w }; val bh = blob.maxOf { it / w } - blob.minOf { it / w }
+      if (blob.size > w * h / 700 || max(bw, bh) > h / 9) for (i in blob.indices step 3) danger.add(pt(blob[i]))
+      else if (blob.size > 3) food.add(pt(blob[blob.size / 2]))
+    }
+    // Food is static, so its shift between frames is our own movement.
+    val moves = food.mapNotNull { f -> lastFood.map { Pt(f.x - it.x, f.y - it.y) }.minByOrNull { hypot(it.x, it.y) }?.takeIf { hypot(it.x, it.y) < 12 } }
+    val predicted = ArrayList<Pt>()
+    if (moves.size >= 3 && lastDanger.isNotEmpty()) {
+      val sx = moves.map { it.x }.sorted()[moves.size / 2]; val sy = moves.map { it.y }.sorted()[moves.size / 2]
+      // Newly occupied places are advancing enemy heads: widen the danger there.
+      for (p in danger) if (lastDanger.none { abs(it.x + sx - p.x) < 5 && abs(it.y + sy - p.y) < 5 })
+        for (k in 0 until 8) predicted.add(Pt(p.x + 8 * cos(k * .785f), p.y + 8 * sin(k * .785f)))
+    }
+    lastDanger = ArrayList(danger); lastFood = ArrayList(food)
+    danger.addAll(predicted)
+    val m = h * marginScale
+    val a = choose(danger, food, prev, m, h * .55f)
+    val close = danger.any { hypot(it.x, it.y) < m * 2.5f }
+    val clear = danger.none { val along = it.x * cos(a) + it.y * sin(a); along > 0 && along < h * .45f && abs(it.x * sin(a) - it.y * cos(a)) < m }
+    return Scene(a, danger, food, close && clear)
+  }
+
+  fun mayAct(armed: Boolean, gameInFront: Boolean, screenOn: Boolean, heading: Float?) =
+    armed && gameInFront && screenOn && heading != null
+}

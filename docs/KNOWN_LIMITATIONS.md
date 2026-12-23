@@ -1,0 +1,4 @@
+- Detection checked on 6 recording frames; the Android app itself has not been compiled or run on a device.
+- Enemies under the score, leaderboard and joystick/boost buttons are not seen.
+- Motion prediction and boost are experimental. Arena edge was not in the recording, so it is untested.
+- No score reading, menu navigation or auto-restart. Survival is not guaranteed.
