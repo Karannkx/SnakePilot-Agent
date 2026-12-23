@@ -41,6 +41,21 @@ class BrainTest {
     val a = Brain.analyze(arena { x, y -> x > 180 || y > 90 }, 320, 140, .7f, .09f)!!.heading
     assertTrue(kotlin.math.cos(a) < .1f && kotlin.math.sin(a) < .1f)
   }
+  @Test fun leavesByShortestWayWhenInsideSnake() {
+    val body = ArrayList<Pt>()
+    for (x in -60..12 step 3) for (y in -60..60 step 3) body.add(Pt(x.toFloat(), y.toFloat()))
+    for (x in 12..60 step 3) for (y in -60..60 step 3) if (kotlin.math.abs(y) > 20) body.add(Pt(x.toFloat(), y.toFloat()))
+    assertTrue(kotlin.math.cos(Brain.choose(body, emptyList(), null, 12f, 98f)) > .9f)
+  }
+  @Test fun ignoresFoodBehindObstacle() {
+    val a = Brain.choose(listOf(Pt(30f, 0f)), listOf(Pt(50f, 0f)), 0f, 10f, 80f)
+    assertTrue(Brain.angleDiff(a, 0f) > .2f)
+  }
+  @Test fun stopsCircling() {
+    var last = 0f; var escaped = false
+    for (i in 1..40) { val next = i * .3f; escaped = Brain.wander(last, next) || escaped; last = next }
+    assertTrue(escaped)
+  }
   @Test fun gatesGestures() {
     assertTrue(Brain.mayAct(true, true, true, 0f))
     assertFalse(Brain.mayAct(false, true, true, 0f))

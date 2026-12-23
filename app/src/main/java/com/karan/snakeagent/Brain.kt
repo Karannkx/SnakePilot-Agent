@@ -54,7 +54,7 @@ object Brain {
     }
     return BooleanArray(w * h) { i ->
       val x = i % w; val y = i / w
-      inside(i) && (diff(px[i], bg[y / t * cols + x / t]) > 30 || (x < w - 1 && inside(i + 1) && diff(px[i], px[i + 1]) > 35))
+      inside(i) && (diff(px[i], bg[y / t * cols + x / t]) > 30 && diff(px[i], all) > 34 || (x < w - 1 && inside(i + 1) && diff(px[i], px[i + 1]) > 35))
     }
   }
 
@@ -70,25 +70,55 @@ object Brain {
 
   fun angleDiff(a: Float, b: Float) = abs(atan2(sin(a - b), cos(a - b)))
 
-  fun choose(danger: List<Pt>, food: List<Pt>, prev: Float?, margin: Float, look: Float, walls: Walls = Walls()): Float =
-    (0 until 36).map { (it * 2 * PI / 36).toFloat() }.minBy { a ->
+  private fun wallDistance(walls: Walls, dx: Float, dy: Float, margin: Float): Float {
+    var d = Float.POSITIVE_INFINITY
+    for ((dist, towards) in listOf(walls.left to -dx, walls.right to dx, walls.top to -dy, walls.bottom to dy))
+      if (towards > .05f) d = min(d, max(0f, dist - margin * 1.5f) / towards)
+    return d
+  }
+
+  /** Picks the heading with the longest clear path; food only counts on the clear part of it. */
+  fun choose(danger: List<Pt>, food: List<Pt>, prev: Float?, margin: Float, look: Float, walls: Walls = Walls()): Float {
+    val angles = (0 until 36).map { (it * 2 * PI / 36).toFloat() }
+    val free = FloatArray(36) { look }; val blocked = IntArray(36); val side = FloatArray(36)
+    for ((n, a) in angles.withIndex()) {
       val dx = cos(a); val dy = sin(a)
-      var risk = 0f; var gain = 0f
       for (p in danger) {
         val along = p.x * dx + p.y * dy
         if (along <= 0 || along >= look) continue
-        val side = abs(p.x * dy - p.y * dx)
-        if (side < margin * 1.6f) { val near = 1 - along / look; risk += near * near * (if (side < margin) 1f else .2f) }
+        val off = abs(p.x * dy - p.y * dx)
+        if (off < margin) { blocked[n]++; free[n] = min(free[n], along) }
+        else if (off < margin * 2.2f) side[n] += (1 - along / look) * .03f
       }
-      for (p in food) {
-        val along = p.x * dx + p.y * dy
-        if (along > 0 && abs(p.x * dy - p.y * dx) < margin) gain += 1 / (1 + along / look)
-      }
-      // Never head towards a wall that is close; this outweighs food and other preferences.
-      for ((dist, towards) in listOf(walls.left to -dx, walls.right to dx, walls.top to -dy, walls.bottom to dy))
-        if (dist < look && towards > .05f) risk += towards * (1 - dist / look) * 4
-      risk * 10 - min(gain, 5f) * .2f + (prev?.let { angleDiff(a, it) } ?: 0f) * .1f
+      free[n] = min(free[n], wallDistance(walls, dx, dy, margin))
     }
+    // Blocked right away in every direction means we are inside a snake (spawn shield): cross as little of it as possible.
+    val trapped = free.all { it < margin * 1.5f }
+    return angles[(0 until 36).minBy { n ->
+      val a = angles[n]; val dx = cos(a); val dy = sin(a)
+      val turn = prev?.let { angleDiff(a, it) } ?: 0f
+      if (trapped) blocked[n] + turn * 2 + (if (wallDistance(walls, dx, dy, margin) < look / 2) 10000f else 0f)
+      else {
+        var gain = 0f
+        for (p in food) {
+          val along = p.x * dx + p.y * dy
+          if (along > 0 && along < free[n] && abs(p.x * dy - p.y * dx) < margin) gain += 1 / (1 + along / look)
+        }
+        val short = 1 - free[n] / look
+        short * short * 8 + min(side[n], 1f) - min(gain, 3f) * .2f + turn * .2f
+      }
+    }]
+  }
+
+  private var spin = 0f
+  private var straight = 0
+
+  /** After more than one circle in the same direction, ignore food for a while and travel. */
+  fun wander(last: Float?, next: Float): Boolean {
+    if (last != null) spin = spin * .985f + atan2(sin(next - last), cos(next - last))
+    if (abs(spin) > 6f) { straight = 60; spin = 0f }
+    return straight > 0
+  }
 
   /** null when the player cannot be found (menu, death, revive screen). */
   fun analyze(px: IntArray, w: Int, h: Int, prev: Float?, marginScale: Float): Scene? {
@@ -102,7 +132,7 @@ object Brain {
     }
     val sample = (px.indices step 5).filter(::inside)
     val pale = sample.count { ch(px[it], 8) > 140 && ch(px[it], 0) > 150 }
-    if (centre.size < 8 || pale < sample.size * .4f) { lastDanger = emptyList(); lastFood = emptyList(); return null }
+    if (centre.size < 8 || pale < sample.size * .2f) { lastDanger = emptyList(); lastFood = emptyList(); spin = 0f; straight = 0; return null }
     val own = BooleanArray(w * h); val visited = BooleanArray(w * h)
     for (s in centre) if (!visited[s]) for (i in flood(s, w, visited) { dark(px[it]) })
       for (dy in -4..4) for (dx in -4..4) { val j = i + dy * w + dx; if (j >= 0 && j < own.size) own[j] = true }
@@ -110,9 +140,8 @@ object Brain {
       val x = i % w; val y = i / w
       fun near(fx: Float, fy: Float) = hypot(x - w * fx, y - h * fy) < h * .18f
       val score = y < h * .24f && abs(x - cx) < w * .12f
-      val label = abs(x - cx) < w * .1f && y > cy - h * .23f && y < cy - h * .05f
       val goal = y > h * .04f && y < h * .1f && x > w * .08f && x < w * .3f
-      return goal || score || label || (x > w * .755f && y < h * .45f) || near(.128f, .72f) || near(.885f, .72f)
+      return goal || score || (x > w * .755f && y < h * .45f) || near(.128f, .72f) || near(.885f, .72f)
     }
     val obj = objects(px, w, h, ::inside)
     fun free(i: Int) = obj[i] && !own[i] && !hud(i)
@@ -120,6 +149,8 @@ object Brain {
     fun pt(i: Int) = Pt((i % w - cx).toFloat(), (i / w - cy).toFloat())
     for (s in px.indices) if (!seen[s] && free(s)) {
       val blob = flood(s, w, seen, ::free)
+      // The name label floats above our head; a snake passing through that box extends beyond it.
+      if (blob.all { abs(it % w - cx) < w * .1f && it / w > cy - h * .23f && it / w < cy - h * .05f }) continue
       val bw = blob.maxOf { it % w } - blob.minOf { it % w }; val bh = blob.maxOf { it / w } - blob.minOf { it / w }
       if (blob.size > w * h / 500 || max(bw, bh) > h / 11) for (i in blob.indices step 3) danger.add(pt(blob[i]))
       else if (blob.size > 3) food.add(pt(blob[blob.size / 2]))
@@ -127,6 +158,15 @@ object Brain {
     // Food is static, so its shift between frames is our own movement.
     val moves = food.mapNotNull { f -> lastFood.map { Pt(f.x - it.x, f.y - it.y) }.minByOrNull { hypot(it.x, it.y) }?.takeIf { hypot(it.x, it.y) < 12 } }
     val predicted = ArrayList<Pt>()
+    // Food stays put. A small thing that moved differently from the background is part of a snake.
+    if (moves.size >= 3) {
+      val sx = moves.map { it.x }.sorted()[moves.size / 2]; val sy = moves.map { it.y }.sorted()[moves.size / 2]
+      val moving = food.filter { f ->
+        val d = lastFood.minOfOrNull { hypot(it.x + sx - f.x, it.y + sy - f.y) }
+        d != null && d > 2.5f && d < 8f
+      }
+      danger.addAll(moving)
+    }
     if (moves.size >= 3 && lastDanger.isNotEmpty()) {
       val sx = moves.map { it.x }.sorted()[moves.size / 2]; val sy = moves.map { it.y }.sorted()[moves.size / 2]
       // Newly occupied places are advancing enemy heads: widen the danger there.
@@ -134,9 +174,11 @@ object Brain {
         for (k in 0 until 8) predicted.add(Pt(p.x + 8 * cos(k * .785f), p.y + 8 * sin(k * .785f)))
     }
     lastDanger = ArrayList(danger); lastFood = ArrayList(food)
+    if (straight > 0) straight--
     danger.addAll(predicted)
     val m = h * marginScale
-    val a = choose(danger, food, prev, m, h * .7f, walls)
+    var a = choose(danger, if (straight > 0) emptyList() else food, prev, m, h * .7f, walls)
+    if (wander(prev, a)) a = choose(danger, emptyList(), prev, m, h * .7f, walls)
     val close = danger.any { hypot(it.x, it.y) < m * 2.5f }
     val clear = danger.none { val along = it.x * cos(a) + it.y * sin(a); along > 0 && along < h * .45f && abs(it.x * sin(a) - it.y * cos(a)) < m }
     val wallNear = minOf(walls.left, walls.top, walls.right, walls.bottom) < h * .4f
