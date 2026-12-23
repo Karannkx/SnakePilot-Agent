@@ -10,7 +10,13 @@ import android.widget.Button
 
 class TouchService : AccessibilityService() {
   companion object { var instance: TouchService? = null; const val GAME = "com.amelosinteractive.snake" }
-  var gameInFront = false; private set
+  private var lastApp = ""
+  // Ask for the active window each time: popups and system events must not leave this stuck on false.
+  val gameInFront: Boolean get() {
+    rootInActiveWindow?.packageName?.toString()?.let { if (it != packageName) lastApp = it }
+    return lastApp == GAME
+  }
+  fun label(s: String) { if (button?.text?.toString() != s) button?.text = s }
   private var stroke: StrokeDescription? = null
   private var x = 0f; private var y = 0f
   private var boostStroke: StrokeDescription? = null
@@ -21,8 +27,11 @@ class TouchService : AccessibilityService() {
   override fun onServiceConnected() {
     instance = this
     button = Button(this).apply {
-      text = "BOT ON/OFF"
-      setOnClickListener { Agent.armed = !Agent.armed; if (!Agent.armed) release(); text = if (Agent.armed) "BOT: ON" else "BOT: OFF" }
+      text = "BOT: OFF"
+      setOnClickListener {
+        Agent.armed = Agent.running && !Agent.armed; if (!Agent.armed) release()
+        text = if (!Agent.running) "START CAPTURE FIRST" else if (Agent.armed) "BOT: ON" else "BOT: OFF"
+      }
     }
     val lp = WindowManager.LayoutParams(-2, -2, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
       WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
@@ -63,12 +72,7 @@ class TouchService : AccessibilityService() {
     if (!ok) { busy = false; stroke = null; boostStroke = null }
   }
 
-  override fun onAccessibilityEvent(e: AccessibilityEvent) {
-    val p = e.packageName?.toString() ?: return
-    if (p == packageName) return
-    gameInFront = p == GAME
-    if (!gameInFront) release()
-  }
+  override fun onAccessibilityEvent(e: AccessibilityEvent) { if (!gameInFront) release() }
   override fun onInterrupt() = release()
   override fun onDestroy() {
     release(); Agent.armed = false; instance = null

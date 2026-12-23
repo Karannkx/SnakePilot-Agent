@@ -89,7 +89,14 @@ class CaptureService : Service() {
     Agent.status = if (a == null) "Detection uncertain" else "Tracking"
     val t = TouchService.instance ?: return
     val on = getSystemService(PowerManager::class.java).isInteractive
-    if (Brain.mayAct(Agent.armed, t.gameInFront, on, a)) {
+    val front = t.gameInFront
+    t.label(when {
+      !Agent.armed -> "BOT: OFF"
+      !front -> "BOT: GAME NOT DETECTED"
+      a == null -> "BOT: SNAKE NOT FOUND"
+      else -> "BOT: ON"
+    })
+    if (Brain.mayAct(Agent.armed, front, on, a)) {
       val jx = Agent.joyX * m.widthPixels; val jy = Agent.joyY * m.heightPixels; val rad = m.heightPixels * .12f
       val bt = if (Agent.boost && scene!!.boost) m.widthPixels * .885f to m.heightPixels * .72f else null
       t.steer(jx, jy, jx + cos(a!!) * rad, jy + sin(a) * rad, bt)
@@ -99,7 +106,7 @@ class CaptureService : Service() {
   override fun onDestroy() {
     handler.removeCallbacks(tick); TouchService.instance?.release()
     display?.release(); reader?.close(); reader = null; projection?.stop()
-    Agent.running = false; Agent.armed = false; Agent.status = "Stopped"
+    Agent.running = false; Agent.armed = false; TouchService.instance?.label("BOT: OFF"); Agent.status = "Stopped"
     super.onDestroy()
   }
 }

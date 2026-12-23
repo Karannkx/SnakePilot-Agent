@@ -118,7 +118,7 @@ SnakePilot-Agent/
 
 ## 🔒 Privacy
 
-Frames are processed on your phone and are not saved or uploaded. The app has no internet permission. The accessibility service is used for gestures, the BOT button and knowing whether Snake.io is in front.
+Frames are processed on your phone and are not saved or uploaded. The app has no internet permission. The accessibility service is used for gestures, the BOT button and checking which app is in front (it needs window access for this).
 
 ## 🧯 Troubleshooting
 
