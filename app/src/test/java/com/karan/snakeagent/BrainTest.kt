@@ -24,6 +24,23 @@ class BrainTest {
     for (y in 68..76) for (x in 156..164) px[y * 320 + x] = c(30, 30, 30)
     assertNotNull(Brain.analyze(px, 320, 144, null, .07f))
   }
+  private fun arena(wall: (Int, Int) -> Boolean) = IntArray(320 * 140) {
+    val x = it % 320; val y = it / 320
+    if (x in 156..164 && y in 66..74) c(30, 30, 30) else if (wall(x, y)) c(45, 25, 38) else c(129, 182, 198)
+  }
+  @Test fun turnsAwayFromEveryWall() {
+    val cases = listOf<Pair<Float, (Int, Int) -> Boolean>>(
+      0f to { x, _ -> x > 190 }, 180f to { x, _ -> x < 130 }, 90f to { _, y -> y > 100 }, 270f to { _, y -> y < 40 })
+    for ((deg, wall) in cases) {
+      val towards = Math.toRadians(deg.toDouble()).toFloat()
+      val scene = Brain.analyze(arena(wall), 320, 140, towards, .09f)!!
+      assertTrue(Brain.angleDiff(scene.heading, towards) > 1.4f)
+    }
+  }
+  @Test fun escapesCorner() {
+    val a = Brain.analyze(arena { x, y -> x > 180 || y > 90 }, 320, 140, .7f, .09f)!!.heading
+    assertTrue(kotlin.math.cos(a) < .1f && kotlin.math.sin(a) < .1f)
+  }
   @Test fun gatesGestures() {
     assertTrue(Brain.mayAct(true, true, true, 0f))
     assertFalse(Brain.mayAct(false, true, true, 0f))

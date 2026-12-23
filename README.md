@@ -62,7 +62,7 @@ flowchart LR
 
 | Setting | Default | Range | Purpose |
 |---|---|---|---|
-| Safety margin | 0.07 | 0.03 – 0.15 | Higher keeps further from obstacles |
+| Safety margin | 0.09 | 0.03 – 0.15 | Higher keeps further from obstacles |
 | Joystick X | 0.13 | 0.05 – 0.40 | Joystick position, as a fraction of screen width |
 | Joystick Y | 0.72 | 0.50 – 0.95 | Joystick position, as a fraction of screen height |
 | Escape boost | Off | On / Off | Boost when danger is close and the way ahead is clear |
@@ -132,7 +132,7 @@ Frames are processed on your phone and are not saved or uploaded. The app has no
 ## ⚠️ Known limitations
 
 - Obstacles under the score, leaderboard, joystick and boost button are not seen.
-- Arena boundary detection is untested.
+- Wall detection is checked on recorded frames only, not yet on a phone.
 - No score reading, menu navigation or auto-restart.
 - Motion prediction and boost are experimental.
 
@@ -142,5 +142,5 @@ See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and the [implementati
 
 - [x] Capture, preview, basic steering, unit tests, CI/CD
 - [ ] Test on a real device and calibrate detection
-- [ ] Arena boundary detection
+- [x] Arena wall detection
 - [ ] Better death detection, motion prediction and boost

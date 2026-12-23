@@ -8,7 +8,7 @@ object Agent {
   var status by mutableStateOf("Stopped")
   var frame by mutableStateOf<Bitmap?>(null)
   var heading by mutableStateOf<Float?>(null)
-  var margin by mutableFloatStateOf(.07f)
+  var margin by mutableFloatStateOf(.09f)
   var joyX by mutableFloatStateOf(.13f)
   var joyY by mutableFloatStateOf(.72f)
   var boost by mutableStateOf(false)

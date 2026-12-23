@@ -25,7 +25,7 @@ class CaptureService : Service() {
   private var lastSeen = 0L
   private var began = 0L
   private val tick = object : Runnable {
-    override fun run() { process(); handler.postDelayed(this, 100) }
+    override fun run() { process(); handler.postDelayed(this, 40) }
   }
 
   @Suppress("DEPRECATION")

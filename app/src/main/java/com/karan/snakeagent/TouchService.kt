@@ -55,14 +55,14 @@ class TouchService : AccessibilityService() {
 
   private fun send(old: StrokeDescription?, sx: Float, sy: Float, tx: Float, ty: Float, hold: Boolean, boosting: Boolean) {
     val path = Path().apply { moveTo(sx, sy); lineTo(tx, ty) }
-    val next = old?.continueStroke(path, 0, 100, hold) ?: StrokeDescription(path, 0, 100, hold)
+    val next = old?.continueStroke(path, 0, 50, hold) ?: StrokeDescription(path, 0, 50, hold)
     busy = true; x = tx; y = ty; stroke = if (hold) next else null
     val builder = GestureDescription.Builder().addStroke(next)
     val at = boostAt
     val prior = boostStroke
     if (at != null && (boosting || prior != null)) {
       val bp = Path().apply { moveTo(at.first + flip, at.second); flip = 1 - flip; lineTo(at.first + flip, at.second) }
-      val b = prior?.continueStroke(bp, 0, 100, boosting) ?: StrokeDescription(bp, 0, 100, true).also { }
+      val b = prior?.continueStroke(bp, 0, 50, boosting) ?: StrokeDescription(bp, 0, 50, true).also { }
       builder.addStroke(b); boostStroke = if (boosting) b else null
     }
     val ok = dispatchGesture(builder.build(), object : GestureResultCallback() {
