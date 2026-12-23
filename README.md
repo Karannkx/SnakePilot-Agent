@@ -44,13 +44,14 @@ flowchart LR
 
 ## 📲 Install
 
-1. Open the **Actions** tab, pick the latest green run and download **debug-apk**. Tagged versions are also under **Releases**.
+1. Open the **Actions** tab, pick the latest green run and download **apk**. Tagged versions are also under **Releases**.
 2. Unzip it and install the APK. Allow "install unknown apps" if Android asks.
-3. Debug builds from CI get a new signing key each run, so uninstall the old version before updating.
+3. Without signing secrets, CI builds are debug-signed with a new key each run, so uninstall the old version before updating.
+4. Play Protect may warn because this is a sideloaded app that uses accessibility. Continue only if the APK came from your own repository.
 
 ## 🚀 Quick start
 
-1. Open **SnakePilot Agent** and tap **1. Enable accessibility**. On Android 13+ you may first need *App info → ⋮ → Allow restricted settings*.
+1. Open **SnakePilot Agent** and tap **1. Enable accessibility**. If Android says **Restricted setting**, tap OK, open *App info → ⋮ → Allow restricted settings*, then try again.
 2. Tap **2. Start capture** and choose **Entire screen**.
 3. In Snake.io, select **Joystick** controls. Use a **dark/black snake skin**, because that is how the agent finds you.
 4. Test first: play by hand with the bot off, then return to the app and check the preview and status.
@@ -81,7 +82,7 @@ APK output: `app/build/outputs/apk/debug/`. To use your own package id, add `-Pa
 
 | Trigger | Result |
 |---|---|
-| Push, pull request, manual run | Tests, lint, debug APK artifact |
+| Push, pull request, manual run | Tests, lint, APK artifact (release-signed if secrets are set, else debug) |
 | Tag `v*` | The above, plus a GitHub Release |
 
 ```bash
@@ -89,7 +90,16 @@ git tag v0.1.0
 git push origin v0.1.0
 ```
 
-Release signing with your own keystore is not set up.
+### Release signing
+
+Add two repository secrets under *Settings → Secrets and variables → Actions*:
+
+| Secret | Value |
+|---|---|
+| `KEYSTORE_BASE64` | Your keystore, base64 encoded |
+| `KEYSTORE_PASSWORD` | Its password (key alias: `snakepilot`) |
+
+Never commit the keystore. A stable signature allows updates in place, but does not remove Play Protect or restricted-setting prompts.
 
 ## 📁 Project structure
 

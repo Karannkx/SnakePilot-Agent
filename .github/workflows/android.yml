@@ -14,9 +14,18 @@ jobs:
       - name: Test and lint
         run: bash gradlew testDebugUnitTest lintDebug
       - name: Build APK
-        run: bash gradlew assembleDebug
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            KEYSTORE_FILE="$RUNNER_TEMP/release.jks" bash gradlew assembleRelease
+          else
+            bash gradlew assembleDebug
+          fi
       - uses: actions/upload-artifact@v4
-        with: { name: debug-apk, path: app/build/outputs/apk/debug/*.apk }
+        with: { name: apk, path: app/build/outputs/apk/*/*.apk }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: build
@@ -24,6 +33,6 @@ jobs:
     permissions: { contents: write }
     steps:
       - uses: actions/download-artifact@v4
-        with: { name: debug-apk }
+        with: { name: apk }
       - run: gh release create "$GITHUB_REF_NAME" *.apk --repo "$GITHUB_REPOSITORY" --generate-notes
         env: { GH_TOKEN: '${{ github.token }}' }

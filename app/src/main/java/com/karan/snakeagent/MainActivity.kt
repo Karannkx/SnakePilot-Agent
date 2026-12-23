@@ -1,5 +1,6 @@
 package com.karan.snakeagent
 import android.content.Intent
+import android.net.Uri
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.provider.Settings
@@ -36,6 +37,8 @@ class MainActivity : ComponentActivity() {
     Column(Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
       Text("Status: ${Agent.status}" + (Agent.heading?.let { " · ${(it * 57.3f).roundToInt()}°" } ?: ""))
       Text("Capture alone is test mode. Gestures start only after you tap BOT in the overlay. Automation may get your account banned.")
+      Text("Accessibility says \"Restricted setting\"? Open App info, then ⋮ > Allow restricted settings.")
+      Button({ startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))) }) { Text("Open App info") }
       Button({ startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("1. Enable accessibility") }
       Button({ ask.launch(getSystemService(MediaProjectionManager::class.java).createScreenCaptureIntent()) },
         enabled = !Agent.running) { Text("2. Start capture") }
