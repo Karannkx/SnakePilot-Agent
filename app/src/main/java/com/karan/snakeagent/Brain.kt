@@ -78,7 +78,7 @@ object Brain {
   }
 
   /** Picks the heading with the longest clear path; food only counts on the clear part of it. */
-  fun choose(danger: List<Pt>, food: List<Pt>, prev: Float?, margin: Float, look: Float, walls: Walls = Walls()): Float {
+  fun choose(danger: List<Pt>, food: List<Pt>, prev: Float?, margin: Float, look: Float, walls: Walls = Walls(), shield: Boolean = false): Float {
     val angles = (0 until 36).map { (it * 2 * PI / 36).toFloat() }
     val free = FloatArray(36) { look }; val blocked = IntArray(36); val side = FloatArray(36)
     for ((n, a) in angles.withIndex()) {
@@ -93,7 +93,7 @@ object Brain {
       free[n] = min(free[n], wallDistance(walls, dx, dy, margin))
     }
     // Blocked right away in every direction means we are inside a snake (spawn shield): cross as little of it as possible.
-    val trapped = free.all { it < margin * 1.5f }
+    val trapped = free.all { it < margin * 1.5f } || (shield && danger.any { hypot(it.x, it.y) < margin * 1.5f })
     return angles[(0 until 36).minBy { n ->
       val a = angles[n]; val dx = cos(a); val dy = sin(a)
       val turn = prev?.let { angleDiff(a, it) } ?: 0f
@@ -105,7 +105,7 @@ object Brain {
           if (along > 0 && along < free[n] && abs(p.x * dy - p.y * dx) < margin) gain += 1 / (1 + along / look)
         }
         val short = 1 - free[n] / look
-        short * short * 8 + min(side[n], 1f) - min(gain, 3f) * .2f + turn * .2f
+        short * short * 8 + min(side[n], 1f) - min(gain, 8f) * .2f + turn * .2f
       }
     }]
   }
@@ -121,7 +121,7 @@ object Brain {
   }
 
   /** null when the player cannot be found (menu, death, revive screen). */
-  fun analyze(px: IntArray, w: Int, h: Int, prev: Float?, marginScale: Float): Scene? {
+  fun analyze(px: IntArray, w: Int, h: Int, prev: Float?, marginScale: Float, shield: Boolean = false): Scene? {
     val cx = w / 2; val cy = h / 2; val core = h / 12
     val centre = ArrayList<Int>()
     for (y in cy - core..cy + core) for (x in cx - core..cx + core) if (dark(px[y * w + x])) centre.add(y * w + x)
@@ -177,12 +177,14 @@ object Brain {
     if (straight > 0) straight--
     danger.addAll(predicted)
     val m = h * marginScale
-    var a = choose(danger, if (straight > 0) emptyList() else food, prev, m, h * .7f, walls)
+    var a = choose(danger, if (straight > 0) emptyList() else food, prev, m, h * .7f, walls, shield)
     if (wander(prev, a)) a = choose(danger, emptyList(), prev, m, h * .7f, walls)
     val close = danger.any { hypot(it.x, it.y) < m * 2.5f }
     val clear = danger.none { val along = it.x * cos(a) + it.y * sin(a); along > 0 && along < h * .45f && abs(it.x * sin(a) - it.y * cos(a)) < m }
     val wallNear = minOf(walls.left, walls.top, walls.right, walls.bottom) < h * .4f
-    return Scene(a, danger, food, close && clear && !wallNear)
+    // Speed up to escape, or to reach a pile of food (such as a dead snake) before others do.
+    val pile = food.count { it.x * cos(a) + it.y * sin(a) > m && abs(it.x * sin(a) - it.y * cos(a)) < m * 1.5f } >= 6
+    return Scene(a, danger, food, clear && !wallNear && !shield && (close || pile))
   }
 
   fun mayAct(armed: Boolean, gameInFront: Boolean, screenOn: Boolean, heading: Float?) =

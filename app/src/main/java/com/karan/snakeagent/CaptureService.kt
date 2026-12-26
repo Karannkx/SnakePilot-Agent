@@ -21,11 +21,16 @@ class CaptureService : Service() {
   private var display: VirtualDisplay? = null
   private var reader: ImageReader? = null
   private val handler = Handler(Looper.getMainLooper())
+  // Frames are analysed off the main thread so that slow frames do not delay gestures.
+  private val thread = HandlerThread("brain").apply { start() }
+  private val worker by lazy { Handler(thread.looper) }
+  private var spawnAt = 0L
+  private var frames = 0
 
   private var lastSeen = 0L
   private var began = 0L
   private val tick = object : Runnable {
-    override fun run() { process(); handler.postDelayed(this, 40) }
+    override fun run() { process(); worker.postDelayed(this, 15) }
   }
 
   @Suppress("DEPRECATION")
@@ -50,7 +55,7 @@ class CaptureService : Service() {
     display = projection!!.createVirtualDisplay("agent", reader!!.width, reader!!.height, screen().densityDpi,
       DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, reader!!.surface, null, handler)
     Agent.running = true; Agent.note("Capture started"); Agent.status = "Capturing"
-    handler.post(tick)
+    worker.post(tick)
     return START_NOT_STICKY
   }
 
@@ -64,7 +69,7 @@ class CaptureService : Service() {
     if (r.height != 320 * m.heightPixels / m.widthPixels) {
       val fresh = newReader()
       display?.resize(fresh.width, fresh.height, m.densityDpi); display?.surface = fresh.surface
-      r.close(); reader = fresh; TouchService.instance?.release(); return
+      r.close(); reader = fresh; handler.post { TouchService.instance?.release() }; return
     }
     val img = r.acquireLatestImage() ?: return
     val plane = img.planes[0]; val w = img.width; val h = img.height
@@ -72,12 +77,17 @@ class CaptureService : Service() {
     full.copyPixelsFromBuffer(plane.buffer); img.close()
     val bmp = Bitmap.createBitmap(full, 0, 0, w, h)
     val px = IntArray(w * h); bmp.getPixels(px, 0, w, 0, 0, w, h)
-    val scene = if (w > h) Brain.analyze(px, w, h, Agent.heading, Agent.margin) else null
-    val a = scene?.heading
     val now = SystemClock.elapsedRealtime()
+    // Snake.io lets a new snake pass through others for a few seconds.
+    val fresh = now - lastSeen > 2000
+    val scene = if (w > h) Brain.analyze(px, w, h, Agent.heading, Agent.margin, fresh || now - spawnAt < 3500) else null
+    val a = scene?.heading
+    if (scene != null && fresh) spawnAt = now
     if (scene != null) { lastSeen = now; if (Agent.armed) { if (began == 0L) began = now; Agent.seconds = (now - began) / 1000 } }
     if (!Agent.armed) began = 0L
     else if (began != 0L && now - lastSeen > 2000) { Agent.armed = false; Agent.note("Game lost or died after ${Agent.seconds}s; bot off") }
+    // The preview is only for checking detection, so draw it less often than we steer.
+    if (++frames % 5 == 0) {
     val view = bmp.copy(Bitmap.Config.ARGB_8888, true)
     if (scene != null) {
       val c = Canvas(view); val p = Paint()
@@ -85,8 +95,15 @@ class CaptureService : Service() {
       p.color = Color.GREEN; p.strokeWidth = 3f; scene.food.forEach { c.drawPoint(w / 2 + it.x, h / 2 + it.y, p) }
       p.color = Color.YELLOW; c.drawLine(w / 2f, h / 2f, w / 2 + cos(a!!) * 40, h / 2 + sin(a) * 40, p)
     }
-    Agent.frame = view; Agent.heading = a
+    Agent.frame = view
+    }
+    Agent.heading = a
     Agent.status = if (a == null) "Detection uncertain" else "Tracking"
+    handler.post { act(scene, m) }
+  }
+
+  private fun act(scene: Scene?, m: DisplayMetrics) {
+    val a = scene?.heading
     val t = TouchService.instance ?: return
     val on = getSystemService(PowerManager::class.java).isInteractive
     val front = t.gameInFront
@@ -104,7 +121,7 @@ class CaptureService : Service() {
   }
 
   override fun onDestroy() {
-    handler.removeCallbacks(tick); TouchService.instance?.release()
+    thread.quit(); thread.join(1000); handler.removeCallbacksAndMessages(null); TouchService.instance?.release()
     display?.release(); reader?.close(); reader = null; projection?.stop()
     Agent.running = false; Agent.armed = false; TouchService.instance?.label("BOT: OFF"); Agent.status = "Stopped"
     super.onDestroy()

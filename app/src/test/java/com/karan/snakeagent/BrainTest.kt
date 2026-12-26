@@ -56,6 +56,11 @@ class BrainTest {
     for (i in 1..40) { val next = i * .3f; escaped = Brain.wander(last, next) || escaped; last = next }
     assertTrue(escaped)
   }
+  @Test fun prefersFoodPileOverSingleOrb() {
+    val pile = (1..8).map { Pt(0f, 15f + it * 5) }
+    val a = Brain.choose(emptyList(), pile + Pt(40f, 0f), 0f, 12f, 98f)
+    assertTrue(Brain.angleDiff(a, 1.57f) < .5f)
+  }
   @Test fun gatesGestures() {
     assertTrue(Brain.mayAct(true, true, true, 0f))
     assertFalse(Brain.mayAct(false, true, true, 0f))

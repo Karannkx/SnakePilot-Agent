@@ -27,7 +27,7 @@ No server · No cloud AI · No internet permission
 | 🕹️ Touch control | Drives the in-game joystick through an AccessibilityService |
 | 🔍 Live preview | Shows danger (red), food (green) and heading (yellow) |
 | 🧪 Test mode | Capture without gestures, until you turn the bot on |
-| 🚀 Escape boost | Experimental, off by default |
+| 🚀 Auto boost | Speeds up to escape or reach food piles; on by default |
 | 🛑 Auto-off | Turns the bot off after about 2 s without finding your snake |
 
 ## ⚙️ How it works
@@ -65,7 +65,7 @@ flowchart LR
 | Safety margin | 0.09 | 0.03 – 0.15 | Higher keeps further from obstacles |
 | Joystick X | 0.13 | 0.05 – 0.40 | Joystick position, as a fraction of screen width |
 | Joystick Y | 0.72 | 0.50 – 0.95 | Joystick position, as a fraction of screen height |
-| Escape boost | Off | On / Off | Boost when danger is close and the way ahead is clear |
+| Auto boost | On | On / Off | Boost to escape or reach a food pile when the way is clear; costs length |
 
 ## 🛠️ Build from source
 

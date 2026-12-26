@@ -20,11 +20,11 @@ import kotlin.math.roundToInt
 
 class MainActivity : ComponentActivity() {
   override fun onCreate(s: Bundle?) { super.onCreate(s)
-    getPreferences(0).run { Agent.margin = getFloat("m", Agent.margin); Agent.joyX = getFloat("x", Agent.joyX); Agent.joyY = getFloat("y", Agent.joyY); Agent.boost = getBoolean("b", false) }
+    getPreferences(0).run { Agent.margin = getFloat("m", Agent.margin); Agent.joyX = getFloat("x", Agent.joyX); Agent.joyY = getFloat("y", Agent.joyY); Agent.boost = getBoolean("boost2", true) }
     setContent { MaterialTheme { Surface { Dashboard() } } } }
 
   override fun onStop() {
-    getPreferences(0).edit().putFloat("m", Agent.margin).putFloat("x", Agent.joyX).putFloat("y", Agent.joyY).putBoolean("b", Agent.boost).apply()
+    getPreferences(0).edit().putFloat("m", Agent.margin).putFloat("x", Agent.joyX).putFloat("y", Agent.joyY).putBoolean("boost2", Agent.boost).apply()
     super.onStop()
   }
 
@@ -45,7 +45,7 @@ class MainActivity : ComponentActivity() {
       Button({ Agent.armed = false; TouchService.instance?.release(); stopService(Intent(this@MainActivity, CaptureService::class.java)) }) { Text("Stop") }
       Button({ Agent.armed = false; TouchService.instance?.release() }, enabled = Agent.armed) { Text("Pause bot") }
       Text("Survival: ${Agent.seconds}s")
-      Row { Switch(Agent.boost, { Agent.boost = it }); Text("  Escape boost (experimental)") }
+      Row { Switch(Agent.boost, { Agent.boost = it }); Text("  Auto boost: escape and food piles (uses length)") }
       Agent.frame?.let { Image(it.asImageBitmap(), "Preview", Modifier.fillMaxWidth()) }
       Setting("Safety margin", Agent.margin, .03f..(.15f)) { Agent.margin = it }
       Setting("Joystick X", Agent.joyX, .05f..(.4f)) { Agent.joyX = it }
