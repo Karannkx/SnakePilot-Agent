@@ -46,7 +46,7 @@ class CaptureService : Service() {
     if (data == null || projection != null) { if (projection == null) stopSelf(); return START_NOT_STICKY }
     getSystemService(NotificationManager::class.java)
       .createNotificationChannel(NotificationChannel("c", "Capture", NotificationManager.IMPORTANCE_LOW))
-    val n = Notification.Builder(this, "c").setContentTitle("Snake Agent capturing")
+    val n = Notification.Builder(this, "c").setContentTitle("SnakePilot Agent capturing")
       .setSmallIcon(android.R.drawable.ic_menu_view).build()
     if (Build.VERSION.SDK_INT >= 29) startForeground(1, n, 32) else startForeground(1, n)
     projection = getSystemService(MediaProjectionManager::class.java).getMediaProjection(Activity.RESULT_OK, data)
