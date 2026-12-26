@@ -1,7 +1,8 @@
 package com.karan.snakeagent
 import kotlin.math.*
 
-data class Pt(val x: Float, val y: Float)
+/** v is how much a food orb is worth; unused for obstacles. */
+data class Pt(val x: Float, val y: Float, val v: Float = 1f)
 class Scene(val heading: Float, val danger: List<Pt>, val food: List<Pt>, val boost: Boolean)
 
 /** Distance in pixels from the screen centre to each visible wall; infinite when none is seen. */
@@ -102,12 +103,17 @@ object Brain {
         var gain = 0f
         for (p in food) {
           val along = p.x * dx + p.y * dy
-          if (along > 0 && along < free[n] && abs(p.x * dy - p.y * dx) < margin) gain += 1 / (1 + along / look)
+          if (along > 0 && along < free[n] && abs(p.x * dy - p.y * dx) < margin) gain += p.v / (1 + along / look)
         }
         val short = 1 - free[n] / look
-        short * short * 8 + min(side[n], 1f) - min(gain, 8f) * .2f + turn * .2f
+        short * short * 8 + min(side[n], 1f) - min(gain, 16f) * .15f + turn * .2f
       }
     }]
+  }
+
+  /** Big orbs are worth more, but not when snakes are around them fighting for them. */
+  fun appraise(food: List<Pt>, danger: List<Pt>, margin: Float): List<Pt> = food.map { f ->
+    if (danger.any { hypot(it.x - f.x, it.y - f.y) < margin * 2.5f }) f.copy(v = .3f) else f
   }
 
   private var spin = 0f
@@ -152,8 +158,10 @@ object Brain {
       // The name label floats above our head; a snake passing through that box extends beyond it.
       if (blob.all { abs(it % w - cx) < w * .1f && it / w > cy - h * .23f && it / w < cy - h * .05f }) continue
       val bw = blob.maxOf { it % w } - blob.minOf { it % w }; val bh = blob.maxOf { it / w } - blob.minOf { it / w }
-      if (blob.size > w * h / 500 || max(bw, bh) > h / 11) for (i in blob.indices step 3) danger.add(pt(blob[i]))
-      else if (blob.size > 3) food.add(pt(blob[blob.size / 2]))
+      // Orbs are round and filled. Anything long or hollow is a piece of a snake.
+      val round = blob.size <= 8 || (max(bw, bh) + 1 <= (min(bw, bh) + 1) * 2.5f && blob.size >= (bw + 1) * (bh + 1) * .4f)
+      if (blob.size > w * h / 500 || max(bw, bh) > h / 11 || !round) for (i in blob.indices step 3) danger.add(pt(blob[i]))
+      else if (blob.size > 3) food.add(pt(blob[blob.size / 2]).copy(v = if (blob.size >= w * h / 1500) 4f else 1f))
     }
     // Food is static, so its shift between frames is our own movement.
     val moves = food.mapNotNull { f -> lastFood.map { Pt(f.x - it.x, f.y - it.y) }.minByOrNull { hypot(it.x, it.y) }?.takeIf { hypot(it.x, it.y) < 12 } }
@@ -177,13 +185,14 @@ object Brain {
     if (straight > 0) straight--
     danger.addAll(predicted)
     val m = h * marginScale
-    var a = choose(danger, if (straight > 0) emptyList() else food, prev, m, h * .7f, walls, shield)
+    val worth = appraise(food, danger, m)
+    var a = choose(danger, if (straight > 0) emptyList() else worth, prev, m, h * .7f, walls, shield)
     if (wander(prev, a)) a = choose(danger, emptyList(), prev, m, h * .7f, walls)
     val close = danger.any { hypot(it.x, it.y) < m * 2.5f }
     val clear = danger.none { val along = it.x * cos(a) + it.y * sin(a); along > 0 && along < h * .45f && abs(it.x * sin(a) - it.y * cos(a)) < m }
     val wallNear = minOf(walls.left, walls.top, walls.right, walls.bottom) < h * .4f
     // Speed up to escape, or to reach a pile of food (such as a dead snake) before others do.
-    val pile = food.count { it.x * cos(a) + it.y * sin(a) > m && abs(it.x * sin(a) - it.y * cos(a)) < m * 1.5f } >= 6
+    val pile = worth.filter { it.x * cos(a) + it.y * sin(a) > m && abs(it.x * sin(a) - it.y * cos(a)) < m * 1.5f }.sumOf { it.v.toDouble() } >= 10
     return Scene(a, danger, food, clear && !wallNear && !shield && (close || pile))
   }
 

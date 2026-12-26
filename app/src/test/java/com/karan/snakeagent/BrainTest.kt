@@ -61,6 +61,14 @@ class BrainTest {
     val a = Brain.choose(emptyList(), pile + Pt(40f, 0f), 0f, 12f, 98f)
     assertTrue(Brain.angleDiff(a, 1.57f) < .5f)
   }
+  @Test fun prefersBigOrbOverSmallOne() {
+    val a = Brain.choose(emptyList(), listOf(Pt(40f, 0f), Pt(0f, 40f, 4f)), 0f, 12f, 98f)
+    assertTrue(Brain.angleDiff(a, 1.57f) < .5f)
+  }
+  @Test fun skipsFoodThatSnakesAreFightingOver() {
+    val food = Brain.appraise(listOf(Pt(0f, 60f, 4f), Pt(60f, 0f)), listOf(Pt(14f, 60f)), 12f)
+    assertTrue(food[0].v < food[1].v)
+  }
   @Test fun gatesGestures() {
     assertTrue(Brain.mayAct(true, true, true, 0f))
     assertFalse(Brain.mayAct(false, true, true, 0f))
